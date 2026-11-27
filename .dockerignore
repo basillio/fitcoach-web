@@ -1,0 +1,6 @@
+tests/
+*.db
+.venv/
+venv/
+.git/
+__pycache__/

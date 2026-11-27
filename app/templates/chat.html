@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Чат · FitCoach{% endblock %}
+{% block mainclass %}chatpage{% endblock %}
+{% block content %}
+<div class="chatlayout">
+  <section class="chat card">
+    {% if not has_key %}
+    <p class="alert">Щоб почати, додайте свій Gemini API-ключ у <a href="/settings">Налаштуваннях</a>.</p>
+    {% endif %}
+    <div id="messages" class="messages" aria-live="polite"></div>
+    <div id="examples" class="examples">
+      <p class="muted small">Спробуйте:</p>
+      <button type="button" class="chip">Мені 34, чоловік, 92 кг, зріст 180 см. Робота офісна, активність легка. Хочу схуднути. Яка моя норма калорій?</button>
+      <button type="button" class="chip">Сьогодні маю 20 хвилин і тільки килимок. Коліно болить, коли стрибаю, і треба тихо — дитина спить.</button>
+      <button type="button" class="chip">Минуло два тижні, зараз важу 90.8 кг. Онови мою норму.</button>
+      <button type="button" class="chip">Коли я дійду до 85 кг у безпечному темпі?</button>
+    </div>
+    <form id="chatform" class="composer">
+      <textarea id="input" rows="2" maxlength="2000" placeholder="Напишіть повідомлення…" {{ 'disabled' if not has_key }}></textarea>
+      <button class="btn" id="send" {{ 'disabled' if not has_key }}>Надіслати</button>
+    </form>
+  </section>
+  <aside class="side card">
+    <h3>Ваш профіль</h3>
+    <dl id="profilebox" class="kv"></dl>
+    <a href="/profile" class="small">Редагувати профіль →</a>
+    <form method="post" action="/chat/clear" class="clear" onsubmit="return confirm('Видалити всю історію чату?')">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="link small">Очистити історію чату</button>
+    </form>
+  </aside>
+  <section class="debug card" id="debug" aria-live="polite">
+    <div class="debug-head">
+      <h3>Debug</h3>
+      <span class="muted small" id="debug-title">надішліть повідомлення</span>
+    </div>
+    <div id="debug-body" class="debug-body">
+      <p class="muted small">Тут з’явиться, що відбувалося під капотом: pre-check, які моделі пробували, виклики інструментів з аргументами й результатами, перевірка виходу, токени і час. Натисніть «debug» під будь-якою відповіддю цієї сесії, щоб побачити її дані.</p>
+    </div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script id="history" type="application/json">{{ history | tojson }}</script>
+<script id="profiledata" type="application/json">{{ profile | tojson }}</script>
+<script>window.CSRF = {{ csrf | tojson }};</script>
+<script src="/static/chat.js"></script>
+{% endblock %}

@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Профіль · FitCoach{% endblock %}
+{% block content %}
+<h1>Профіль</h1>
+{% if saved %}<p class="ok">Збережено.</p>{% endif %}
+{% if error %}<p class="alert">{{ error }}</p>{% endif %}
+
+<div class="grid2">
+  <form method="post" action="/profile" class="card form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <h2>Дані для розрахунку</h2>
+    <div class="row3">
+      <label>Вік<input name="age" inputmode="numeric" value="{{ p.age | num }}"></label>
+      <label>Зріст, см<input name="height_cm" inputmode="decimal" value="{{ p.height_cm | num }}"></label>
+      <label>Вага, кг<input name="weight_kg" inputmode="decimal" value="{{ p.weight_kg | num }}"></label>
+    </div>
+    <div class="row3">
+      <label>Стать
+        <select name="sex"><option value="">—</option>
+        {% for v in sexes %}<option {{ 'selected' if p.sex == v }}>{{ v }}</option>{% endfor %}</select>
+      </label>
+      <label>Активність
+        <select name="activity_level"><option value="">—</option>
+        {% for v in activities %}<option {{ 'selected' if p.activity_level == v }}>{{ v }}</option>{% endfor %}</select>
+      </label>
+      <label>Мета
+        <select name="goal"><option value="">—</option>
+        {% for v in goals %}<option {{ 'selected' if p.goal == v }}>{{ v }}</option>{% endfor %}</select>
+      </label>
+    </div>
+    <fieldset><legend>Інвентар, який є постійно</legend>
+      {% for v in equipment %}<label class="check"><input type="checkbox" name="equipment" value="{{ v }}" {{ 'checked' if v in p.equipment }}> {{ v }}</label>{% endfor %}
+    </fieldset>
+    <fieldset><legend>Постійні обмеження (виключати вправи)</legend>
+      {% for v in tags %}<label class="check"><input type="checkbox" name="exclude_tags" value="{{ v }}" {{ 'checked' if v in p.exclude_tags }}> {{ v }}</label>{% endfor %}
+    </fieldset>
+    <button class="btn">Зберегти</button>
+    <p class="muted small">Чат теж оновлює профіль, коли ви називаєте свої дані.</p>
+  </form>
+
+  <div class="stack">
+    <section class="card">
+      <h2>Розрахунок</h2>
+      {% if metrics and metrics.ok %}
+      <p class="bignum">{{ metrics.target_kcal }} <span>ккал/день</span></p>
+      <dl class="kv">
+        <dt>ІМТ</dt><dd>{{ metrics.bmi }} ({{ metrics.bmi_category }})</dd>
+        <dt>Базовий обмін</dt><dd>{{ metrics.bmr_kcal }} ккал</dd>
+        <dt>Добова потреба</dt><dd>{{ metrics.tdee_kcal }} ккал</dd>
+      </dl>
+      {% if metrics.floor_applied %}<p class="muted small">Застосовано безпечний мінімум калорій.</p>{% endif %}
+      {% else %}
+      <p class="muted">Заповніть вік, стать, зріст, вагу, активність і мету — і тут з’явиться норма.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>Журнал ваги</h2>
+      <form method="post" action="/profile/weight" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input name="weight_kg" inputmode="decimal" placeholder="Вага, кг" required>
+        <button class="btn">Додати</button>
+      </form>
+      {% if log %}
+      <table class="log">
+        <tr><th>Дата</th><th>Вага</th><th></th></tr>
+        {% for e in log %}
+        <tr>
+          <td>{{ e.created_at.strftime('%d.%m.%Y') }}</td>
+          <td>{{ e.weight_kg | num }} кг</td>
+          <td><form method="post" action="/profile/weight/{{ e.id }}/delete">
+            <input type="hidden" name="csrf" value="{{ csrf }}"><button class="link small">видалити</button></form></td>
+        </tr>
+        {% endfor %}
+      </table>
+      {% else %}
+      <p class="muted small">Записів поки немає.</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}
