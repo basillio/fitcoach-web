@@ -305,3 +305,131 @@ def test_wrong_key_does_not_crash():
     foreign = Fernet(Fernet.generate_key()).encrypt(b"42").decode()
     assert EncFloat().process_result_value(foreign, None) is None
     assert "розшифрувати" in EncText().process_result_value(foreign, None)
+
+
+# ── Вхід через Google ────────────────────────────────────────────────────────
+import pytest
+from urllib.parse import parse_qs, urlparse
+
+
+@pytest.fixture
+def google(monkeypatch):
+    """Google налаштовано, обмін code на профіль підмінено (без мережі)."""
+    from app import google_auth
+    monkeypatch.setattr(google_auth, "CLIENT_ID", "test-client.apps.googleusercontent.com")
+    monkeypatch.setattr(google_auth, "CLIENT_SECRET", "test-secret")
+    seen = {}
+
+    def fake_fetch(code, verifier, redirect_to):
+        seen.update(code=code, verifier=verifier, redirect_to=redirect_to)
+        return dict(google.profile)
+
+    monkeypatch.setattr(google_auth, "fetch_identity", fake_fetch)
+    google.profile = {"sub": "1001", "email": "andriy@gmail.com", "email_verified": True, "name": "Andriy"}
+    google.seen = seen
+    return google
+
+
+def _google_login(b, profile=None, tamper_state=False, error=None):
+    r = b.c.get("/auth/google", follow_redirects=False)
+    assert r.status_code == 302
+    q = parse_qs(urlparse(r.headers["location"]).query)
+    params = {"state": "WRONG" if tamper_state else q["state"][0], "code": "auth-code-1"}
+    if error:
+        params = {"error": error, "state": q["state"][0]}
+    return q, b.c.get("/auth/google/callback", params=params, follow_redirects=False)
+
+
+def test_google_button_hidden_when_not_configured():
+    b = Browser()
+    assert "Увійти через Google" not in b.c.get("/login").text
+    r = b.c.get("/auth/google", follow_redirects=False)
+    assert r.status_code == 303 and "/login" in r.headers["location"]
+
+
+def test_google_login_creates_user_and_reuses_it(google):
+    b = Browser()
+    assert "Увійти через Google" in b.c.get("/login").text
+    q, r = _google_login(b)
+    # Правильні параметри запиту до Google: PKCE, state, scope
+    assert q["code_challenge_method"] == ["S256"] and q["scope"] == ["openid email profile"]
+    assert q["redirect_uri"][0].endswith("/auth/google/callback")
+    assert r.status_code == 303 and r.headers["location"] == "/settings?welcome=1"
+    assert google.seen["code"] == "auth-code-1" and len(google.seen["verifier"]) > 40
+    assert "andriy@gmail.com" in b.c.get("/settings").text
+    b.set_key()
+    # Другий вхід тим самим акаунтом Google — той самий користувач, одразу в чат
+    b2 = Browser()
+    _, r2 = _google_login(b2)
+    assert r2.headers["location"] == "/chat"
+    with SessionLocal() as s:
+        assert s.query(User).filter_by(username_hash=blind_index("google:1001")).count() == 1
+
+
+def test_google_state_mismatch_rejected(google):
+    b = Browser()
+    _, r = _google_login(b, tamper_state=True)
+    assert "/login?error=" in r.headers["location"]
+    assert b.c.get("/chat", follow_redirects=False).status_code == 303   # не залогінено
+
+
+def test_google_cancel_and_unverified(google):
+    b = Browser()
+    _, r = _google_login(b, error="access_denied")
+    assert "/login?error=" in r.headers["location"]
+    assert "скасовано" in b.c.get(r.headers["location"]).text
+    google.profile = {"sub": "2002", "email": "x@gmail.com", "email_verified": False}
+    _, r = _google_login(Browser())
+    assert "/login?error=" in r.headers["location"]
+
+
+def test_google_user_cannot_login_with_password_and_data_encrypted(google):
+    from sqlalchemy import text
+    from app.db import engine
+    google.profile = {"sub": "3003", "email": "olena.fit@gmail.com", "email_verified": True}
+    b = Browser()
+    _google_login(b)
+    # Пароля немає: вхід формою неможливий, навіть зі «службовим» значенням
+    b2 = Browser()
+    for pwd in ("!google", "", "google"):
+        r = b2.c.post("/login", data={"username": "olena.fit@gmail.com", "password": pwd or "x", "csrf": b2.csrf("/login")})
+        assert "Невірний логін або пароль" in r.text
+    with engine.connect() as conn:
+        raw = " ".join(str(v) for row in conn.execute(text("SELECT * FROM users")) for v in row)
+    assert "olena.fit@gmail.com" not in raw and "3003" not in raw
+
+
+def test_google_user_delete_requires_email(google):
+    google.profile = {"sub": "4004", "email": "del@gmail.com", "email_verified": True}
+    b = Browser()
+    _google_login(b)
+    b.c.post("/account/delete", data={"confirm": "wrong@gmail.com", "csrf": b.csrf("/settings")})
+    with SessionLocal() as s:
+        assert s.query(User).filter_by(username_hash=blind_index("google:4004")).count() == 1
+    b.c.post("/account/delete", data={"confirm": "DEL@gmail.com", "csrf": b.csrf("/settings")})
+    with SessionLocal() as s:
+        assert s.query(User).filter_by(username_hash=blind_index("google:4004")).count() == 0
+
+
+def test_google_fetch_identity_http(monkeypatch):
+    """Реальний код обміну code → токен → профіль, але Google підмінено MockTransport."""
+    import httpx
+    from app import google_auth
+    calls = []
+
+    def handler(req: httpx.Request):
+        calls.append(req)
+        if str(req.url) == google_auth.TOKEN_URL:
+            body = parse_qs(req.content.decode())
+            assert body["grant_type"] == ["authorization_code"] and body["code_verifier"] == ["v" * 50]
+            assert body["client_secret"] == ["sec"]
+            return httpx.Response(200, json={"access_token": "at-123", "id_token": "x"})
+        assert req.headers["Authorization"] == "Bearer at-123"
+        return httpx.Response(200, json={"sub": "9", "email": "a@b.c", "email_verified": True})
+
+    real_client = httpx.Client
+    monkeypatch.setattr(google_auth.httpx, "Client", lambda **kw: real_client(transport=httpx.MockTransport(handler)))
+    monkeypatch.setattr(google_auth, "CLIENT_ID", "cid")
+    monkeypatch.setattr(google_auth, "CLIENT_SECRET", "sec")
+    info = google_auth.fetch_identity("code-1", "v" * 50, "http://x/auth/google/callback")
+    assert info["sub"] == "9" and len(calls) == 2

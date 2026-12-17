@@ -19,6 +19,7 @@ from sqlalchemy import delete, select
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import agent as fc_agent
+from . import google_auth
 from . import fitness
 from .db import (ChatMessage, Profile, SessionLocal, User, WeightEntry, get_or_create_profile,
                  init_db, split_list)
@@ -95,6 +96,7 @@ def require_user(request: Request) -> User:
 def render(request: Request, name: str, **ctx):
     ctx.setdefault("user", current_user(request))
     ctx["csrf"] = csrf_token(request)
+    ctx.setdefault("google_enabled", google_auth.is_configured())
     return templates.TemplateResponse(request, name, ctx)
 
 
@@ -143,8 +145,8 @@ def register(request: Request, username: str = Form(...), password: str = Form(.
 
 
 @app.get("/login", response_class=HTMLResponse)
-def login_page(request: Request):
-    return render(request, "auth.html", mode="login", error=None)
+def login_page(request: Request, error: str = ""):
+    return render(request, "auth.html", mode="login", error=error or None)
 
 
 @app.post("/login")
@@ -157,6 +159,49 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
     request.session.clear()
     request.session["user_id"] = user.id
     return redirect("/chat" if user.api_key_enc else "/settings")
+
+
+# ── Вхід через Google ────────────────────────────────────────────────────────
+GOOGLE_ERRORS = {
+    "cancelled": "Вхід через Google скасовано.",
+    "email not verified": "У вашому акаунті Google email не підтверджено.",
+}
+
+
+@app.get("/auth/google")
+def google_login(request: Request):
+    if not google_auth.is_configured():
+        return redirect("/login?error=Вхід через Google не налаштовано на сервері")
+    return RedirectResponse(google_auth.start(request.session, google_auth.redirect_uri(request)), status_code=302)
+
+
+@app.get("/auth/google/callback", name="google_callback")
+def google_callback(request: Request):
+    if not google_auth.is_configured():
+        return redirect("/login")
+    try:
+        info = google_auth.finish(request.session, dict(request.query_params))
+    except google_auth.GoogleAuthError as e:
+        msg = GOOGLE_ERRORS.get(str(e), "Не вдалося увійти через Google. Спробуйте ще раз.")
+        return redirect("/login?error=" + msg)
+    except Exception:
+        return redirect("/login?error=Google зараз недоступний. Спробуйте ще раз.")
+
+    key = blind_index(google_auth.account_key(info["sub"]))
+    with SessionLocal.begin() as s:
+        user = s.scalar(select(User).where(User.username_hash == key))
+        if user is None:
+            user = User(username=info["email"], username_hash=key,
+                        password_hash=google_auth.GOOGLE_PASSWORD_MARKER)
+            s.add(user)
+            s.flush()
+            get_or_create_profile(s, user.id)
+        elif user.username != info["email"]:
+            user.username = info["email"]   # email у Google змінився — оновлюємо підпис
+        user_id, has_key = user.id, bool(user.api_key_enc)
+    request.session.clear()   # нова сесія після входу: захист від session fixation
+    request.session["user_id"] = user_id
+    return redirect("/chat" if has_key else "/settings?welcome=1")
 
 
 @app.post("/logout")
@@ -316,6 +361,7 @@ def weight_delete(request: Request, entry_id: int, csrf: str = Form(None), user:
 def settings_page(request: Request, user: User = Depends(require_user), welcome: int = 0, saved: int = 0,
                   error: str = ""):
     return render(request, "settings.html", masked=mask_key(decrypt_key(user.api_key_enc)),
+                  is_google=user.password_hash == google_auth.GOOGLE_PASSWORD_MARKER,
                   has_key=bool(user.api_key_enc), model_id=user.model_id, models=MODEL_CHOICES,
                   welcome=welcome, saved=saved, error=error)
 
@@ -343,9 +389,14 @@ def settings_delete_key(request: Request, csrf: str = Form(None), user: User = D
 
 
 @app.post("/account/delete")
-def account_delete(request: Request, password: str = Form(...), csrf: str = Form(None), user: User = Depends(require_user)):
+def account_delete(request: Request, password: str = Form(""), confirm: str = Form(""), csrf: str = Form(None),
+                   user: User = Depends(require_user)):
     check_csrf(request, csrf)
-    if not verify_password(password, user.password_hash):
+    if user.password_hash == google_auth.GOOGLE_PASSWORD_MARKER:
+        # У Google-акаунта немає пароля: підтвердження — ввести свій email
+        if confirm.strip().lower() != (user.username or "").lower():
+            return redirect("/settings?error=Email не збігається: акаунт не видалено")
+    elif not verify_password(password, user.password_hash):
         return redirect("/settings?error=Невірний пароль: акаунт не видалено")
     with SessionLocal.begin() as s:
         for model in (ChatMessage, WeightEntry, Profile):

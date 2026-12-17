@@ -15,7 +15,7 @@ h1 { font-size: 2rem; } h2 { font-size: 1.25rem; } h3 { font-size: 1.05rem; }
 .topbar nav a { color: #BCD0CB; text-decoration: none; padding: 6px 12px; border-radius: 8px; }
 .topbar nav a.active, .topbar nav a:hover { background: #1D363C; color: var(--paper); }
 .logout { margin-left: auto; display: flex; align-items: center; gap: 12px; }
-.who { color: #BCD0CB; font-size: .9rem; }
+.who { color: #BCD0CB; font-size: .9rem; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topbar .link { color: var(--paper); }
 main { flex: 1; width: 100%; }
 .page { max-width: 1100px; margin: 0 auto; padding: 32px 24px; }
@@ -108,3 +108,9 @@ label.check { flex-direction: row; align-items: center; font-weight: 400; gap: 6
   .msg { max-width: 92%; }
   .chat { height: calc(100vh - 190px); }
 }
+
+/* Google sign-in */
+.btn.google { display: inline-flex; align-items: center; justify-content: center; gap: 10px; align-self: stretch; background: #fff; color: #1f1f1f; border: 1px solid #747775; text-decoration: none; }
+.btn.google:hover { background: #f6f6f6; filter: none; }
+.divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: .85rem; margin: 2px 0; }
+.divider::before, .divider::after { content: ""; flex: 1; border-top: 1px solid var(--line); }

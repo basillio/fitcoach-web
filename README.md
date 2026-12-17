@@ -7,7 +7,7 @@
 
 ## Що вміє
 
-- Реєстрація і вхід. У кожного користувача свій профіль, журнал ваги й історія чату; усі запити до БД фільтруються за `user_id`.
+- Реєстрація і вхід: логін/пароль або **через Google** (OAuth 2.0 + PKCE). У кожного користувача свій профіль, журнал ваги й історія чату; усі запити до БД фільтруються за `user_id`.
 - Кожен користувач вводить **свій** Gemini API-ключ (Google AI Studio). На сервері ключ зберігається зашифрованим (Fernet), на сторінці показується лише маска.
 - Чат з агентом на Agno + Gemini з інструментами:
   - `calculate_body_metrics` — ІМТ, базовий обмін (Mifflin–St Jeor), добова потреба, ціль з «підлогою» 1200/1500 ккал; зберігає результат у профіль;
@@ -51,8 +51,18 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-27 тестів: розрахунки, фільтри, pre-check, CSRF, шифрування всіх даних у БД (перевірка сирим SQL), ізоляція користувачів, перебір моделей при 503/404 і повний цикл агента
+34 тести: розрахунки, фільтри, pre-check, CSRF, шифрування всіх даних у БД (перевірка сирим SQL), ізоляція користувачів, вхід через Google (state, PKCE, відмова, непідтверджений email), перебір моделей при 503/404 і повний цикл агента
 через мок-сервер Gemini (справжні Agno і google-genai, але без мережі й ключа).
+
+## Вхід через Google
+
+1. [Google Cloud Console](https://console.cloud.google.com/) → створіть проєкт → **APIs & Services → OAuth consent screen**: тип External, назва FitCoach, ваш email; scopes `openid`, `email`, `profile`. Поки застосунок у статусі Testing, додайте тестових користувачів (або натисніть Publish app).
+2. **Credentials → Create credentials → OAuth client ID → Web application**. Authorized redirect URIs:
+   - `https://<ваш-домен>.up.railway.app/auth/google/callback`
+   - `http://127.0.0.1:8000/auth/google/callback` (для локального запуску)
+3. Змінні середовища: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, а на Railway ще `PUBLIC_URL=https://<ваш-домен>.up.railway.app`.
+
+Без цих змінних кнопка Google просто не показується. Токени Google не зберігаються; у БД — лише HMAC від Google-id і зашифрований email.
 
 ## Шифрування даних
 
