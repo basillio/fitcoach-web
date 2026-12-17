@@ -29,6 +29,8 @@ from .security import (APP_SECRET, HAS_ENCRYPTION_KEY, IS_DEV_SECRET, blind_inde
 BASE_DIR = Path(__file__).parent
 MODEL_CHOICES = fc_agent.MODEL_CHAIN
 MAX_MESSAGE_CHARS = 2000
+CONTACT_EMAIL = os.getenv("CONTACT_EMAIL", "").strip()                   # для політики конфіденційності
+SITE_VERIFICATION = os.getenv("GOOGLE_SITE_VERIFICATION", "").strip()   # код з Google Search Console
 
 @asynccontextmanager
 async def lifespan(_app):
@@ -97,6 +99,8 @@ def render(request: Request, name: str, **ctx):
     ctx.setdefault("user", current_user(request))
     ctx["csrf"] = csrf_token(request)
     ctx.setdefault("google_enabled", google_auth.is_configured())
+    ctx["contact_email"] = CONTACT_EMAIL
+    ctx["site_verification"] = SITE_VERIFICATION
     return templates.TemplateResponse(request, name, ctx)
 
 
@@ -107,7 +111,20 @@ def redirect(url: str):
 # ── Сторінки входу ───────────────────────────────────────────────────────────
 @app.get("/", include_in_schema=False)
 def index(request: Request):
-    return redirect("/chat" if current_user(request) else "/login")
+    # Публічна головна сторінка (потрібна Google для перевірки бренду); залогінених — одразу в чат
+    if current_user(request):
+        return redirect("/chat")
+    return render(request, "home.html")
+
+
+@app.get("/privacy", response_class=HTMLResponse)
+def privacy(request: Request):
+    return render(request, "privacy.html", updated="17.12.2026")
+
+
+@app.get("/terms", response_class=HTMLResponse)
+def terms(request: Request):
+    return render(request, "terms.html", updated="17.12.2026")
 
 
 @app.get("/healthz", include_in_schema=False)

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Terms of Use · FitCoach{% endblock %}
+{% block content %}
+<article class="card legal">
+<h1>Terms of Use</h1>
+<p class="muted small">Last updated: {{ updated }}</p>
+<ol>
+<li><b>The service.</b> FitCoach is a free educational AI fitness assistant. It is provided “as is”, without warranties of any kind.</li>
+<li><b>Not medical advice.</b> FitCoach does not provide medical advice, diagnosis or treatment. Consult a doctor before starting a diet or training program, and stop exercising if you feel pain, dizziness or chest discomfort.</li>
+<li><b>Eligibility.</b> You must be at least 18 years old to use FitCoach.</li>
+<li><b>Your account.</b> You are responsible for keeping your password and your Gemini API key secure. You use your own Gemini API key and are responsible for its usage under Google’s terms.</li>
+<li><b>Acceptable use.</b> Do not attempt to access other users’ data, disrupt the service, or use it for unlawful purposes.</li>
+<li><b>Privacy.</b> How we handle your data is described in the <a href="/privacy">Privacy Policy</a>.</li>
+<li><b>Termination.</b> You can delete your account at any time in Settings. We may suspend accounts that violate these terms.</li>
+<li><b>Changes.</b> We may update these terms; the date above shows the latest version.</li>
+</ol>
+<p>Contact: {% if contact_email %}<a href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% else %}the support email shown on the Google sign-in screen of this app{% endif %}.</p>
+</article>
+{% endblock %}

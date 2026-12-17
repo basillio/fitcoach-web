@@ -51,7 +51,7 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-34 тести: розрахунки, фільтри, pre-check, CSRF, шифрування всіх даних у БД (перевірка сирим SQL), ізоляція користувачів, вхід через Google (state, PKCE, відмова, непідтверджений email), перебір моделей при 503/404 і повний цикл агента
+36 тестів: розрахунки, фільтри, pre-check, CSRF, шифрування всіх даних у БД (перевірка сирим SQL), ізоляція користувачів, вхід через Google (state, PKCE, відмова, непідтверджений email), перебір моделей при 503/404 і повний цикл агента
 через мок-сервер Gemini (справжні Agno і google-genai, але без мережі й ключа).
 
 ## Вхід через Google
@@ -61,6 +61,8 @@ pytest
    - `https://<ваш-домен>.up.railway.app/auth/google/callback`
    - `http://127.0.0.1:8000/auth/google/callback` (для локального запуску)
 3. Змінні середовища: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, а на Railway ще `PUBLIC_URL=https://<ваш-домен>.up.railway.app`.
+4. Для Branding: Application home page — `<PUBLIC_URL>/`, Privacy policy — `<PUBLIC_URL>/privacy`, Terms — `<PUBLIC_URL>/terms`.
+   `CONTACT_EMAIL` — email для зв'язку на цих сторінках. `GOOGLE_SITE_VERIFICATION` — код з Google Search Console (метатег на головній).
 
 Без цих змінних кнопка Google просто не показується. Токени Google не зберігаються; у БД — лише HMAC від Google-id і зашифрований email.
 

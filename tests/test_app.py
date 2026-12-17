@@ -433,3 +433,23 @@ def test_google_fetch_identity_http(monkeypatch):
     monkeypatch.setattr(google_auth, "CLIENT_SECRET", "sec")
     info = google_auth.fetch_identity("code-1", "v" * 50, "http://x/auth/google/callback")
     assert info["sub"] == "9" and len(calls) == 2
+
+
+# ── Публічні сторінки для Google (brand verification) ────────────────────────
+def test_public_pages():
+    b = Browser()
+    home = b.c.get("/", follow_redirects=False)
+    assert home.status_code == 200 and 'href="/privacy"' in home.text and "FitCoach" in home.text
+    p = b.c.get("/privacy")
+    assert p.status_code == 200 and "Limited Use" in p.text and "openid" in p.text and "delete your account" in p.text
+    assert b.c.get("/terms").status_code == 200
+    # залогінений користувач з головної потрапляє в чат
+    b.register(uname())
+    r = b.c.get("/", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/chat"
+
+
+def test_site_verification_meta(monkeypatch):
+    import app.main as m
+    monkeypatch.setattr(m, "SITE_VERIFICATION", "abc123token")
+    assert '<meta name="google-site-verification" content="abc123token">' in Browser().c.get("/").text

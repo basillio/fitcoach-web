@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}FitCoach{% endblock %}</title>
+<meta name="description" content="FitCoach — AI fitness assistant: daily calorie target, home workouts for your equipment and limits, weight log.">
+{% if site_verification %}<meta name="google-site-verification" content="{{ site_verification }}">{% endif %}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500..800&family=Inter:wght@400;600&display=swap">
 <link rel="stylesheet" href="/static/style.css">
@@ -11,6 +13,7 @@
 <body>
 <header class="topbar">
   <a class="brand" href="/">FitCoach</a>
+  {% if not user %}<nav class="public"><a href="/login">Увійти</a><a href="/register">Реєстрація</a></nav>{% endif %}
   {% if user %}
   <nav>
     <a href="/chat" class="{{ 'active' if request.url.path == '/chat' }}">Чат</a>
@@ -27,7 +30,8 @@
 <main class="{% block mainclass %}page{% endblock %}">
 {% block content %}{% endblock %}
 </main>
-<footer class="foot">FitCoach не лікар. При болю, травмі чи хворобі зверніться до лікаря.</footer>
+<footer class="foot">FitCoach не лікар. При болю, травмі чи хворобі зверніться до лікаря.<br>
+<a href="/privacy">Політика конфіденційності · Privacy Policy</a> · <a href="/terms">Умови використання · Terms</a></footer>
 {% block scripts %}{% endblock %}
 </body>
 </html>
